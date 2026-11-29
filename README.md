@@ -1,6 +1,7 @@
 # clicker demo
 
 Setup: Run this command in project folder 
+
     dotnet run --project clicker
 
 ## How to play

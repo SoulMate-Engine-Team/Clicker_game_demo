@@ -38,6 +38,10 @@ public sealed class Clicker : GameLogic
 	// ---------------- Layout (designed for 800x600, scaled to the framebuffer) ----------------
 	private const float DesignWidth = 800F;
 	// Frame sizes are read from the images (sheet width / frame count), so any art size works.
+	// Each button is drawn with this width in design pixels (height keeps the art's aspect ratio).
+	private const float BigWidth = 220F;
+	private const float WideWidth = 200F;
+	private const float PipWidth = 20F;
 	private const int BigFrames = 2;   // normal, pressed
 	private const int WideFrames = 4;  // normal, pressed, can't afford, maxed
 	private const int PipFrames = 2;   // off, on
@@ -99,9 +103,9 @@ public sealed class Clicker : GameLogic
 			var autoTex = Texture2D.FromFile(Path.Combine(basePath, "button_auto.png"));
 			var pipTex = Texture2D.FromFile(Path.Combine(basePath, "pip.png"));
 
-			clickButton = new Button(clickTex, BigFrames, new Vector2(cx, fb.Y / 2F), s, round: true);
-			upgradeButton = new Button(upgradeTex, WideFrames, new Vector2(cx - 160 * s, fb.Y - 100 * s), s);
-			autoButton = new Button(autoTex, WideFrames, new Vector2(cx + 160 * s, fb.Y - 100 * s), s);
+			clickButton = new Button(clickTex, BigFrames, new Vector2(cx, fb.Y / 2F), BigWidth * s, round: true);
+			upgradeButton = new Button(upgradeTex, WideFrames, new Vector2(cx - 160 * s, fb.Y - 100 * s), WideWidth * s);
+			autoButton = new Button(autoTex, WideFrames, new Vector2(cx + 160 * s, fb.Y - 100 * s), WideWidth * s);
 
 			float pipSpacing = 26 * s;
 			float pipStartX = autoButton.Sprite.Position.X - pipSpacing * (AutoMaxLevel - 1) / 2F;
@@ -111,10 +115,31 @@ public sealed class Clicker : GameLogic
 				pips[i] = new Sprite(pipTex)
 				{
 					Position = new Vector2(pipStartX + i * pipSpacing, pipY),
-					Size = new Vector2(pipTex.Width / PipFrames, pipTex.Height) * s
+					Size = FitWidth(pipTex, PipFrames, PipWidth * s)
 				};
 				SetSheetFrame(pips[i], PipFrames, 0);
 			}
+		}
+
+		// Background goes in FIRST so everything else is drawn on top of it.
+		// It is optional and has no hit test, so it can never block a click.
+		var bgPath = Path.Combine(basePath, "background.png");
+		if (File.Exists(bgPath))
+		{
+			var bgTex = Texture2D.FromFile(bgPath);
+			// "cover" scaling: fills the whole window, keeps the aspect ratio, extra is cropped by the window edge.
+			float cover = MathF.Max(fb.X / (float)bgTex.Width, fb.Y / (float)bgTex.Height);
+			var background = new Sprite(bgTex)
+			{
+				Position = new Vector2(fb.X / 2F, fb.Y / 2F),
+				Size = new Vector2(bgTex.Width * cover, bgTex.Height * cover)
+			};
+			background.SetFrame(0, 0, bgTex.Width, bgTex.Height);
+			RendererModule.Drawables.Add(background);
+		}
+		else
+		{
+			Logger.Warning("resources/background.png not found, running without background");
 		}
 
 		RendererModule.Drawables.Add(clickButton.Sprite);
@@ -148,6 +173,7 @@ public sealed class Clicker : GameLogic
 		var mouse = input.MousePosition;
 		float mx = mouse.X * wnd.FramebufferSize.X / wnd.Size.X;
 		float my = mouse.Y * wnd.FramebufferSize.Y / wnd.Size.Y;
+
 
 		bool held = input.IsMouseButtonPressed(MouseButton.Left);
 		bool pressedNow = input.WasMouseButtonPressedThisFrame(MouseButton.Left);
@@ -205,6 +231,13 @@ public sealed class Clicker : GameLogic
 		UpdateTitle(wnd);
 	}
 
+	// Size that has the given width and keeps the aspect ratio of one frame of the sheet.
+	private static Vector2 FitWidth(Texture2D tex, int frames, float width)
+	{
+		float frameW = tex.Width / frames;
+		return new Vector2(width, width * tex.Height / frameW);
+	}
+
 	// Selects frame `index` of a horizontal sprite sheet that has `frames` equally wide frames.
 	private static void SetSheetFrame(Sprite sprite, int frames, int index)
 	{
@@ -245,14 +278,14 @@ public sealed class Clicker : GameLogic
 		private readonly int frames;
 		private readonly bool round;
 
-		public Button(Texture2D texture, int frames, Vector2 position, float scale, bool round = false)
+		public Button(Texture2D texture, int frames, Vector2 position, float width, bool round = false)
 		{
 			this.frames = frames;
 			this.round = round;
 			Sprite = new Sprite(texture)
 			{
 				Position = position,
-				Size = new Vector2(texture.Width / frames, texture.Height) * scale
+				Size = FitWidth(texture, frames, width)
 			};
 			SetFrame(0);
 		}
